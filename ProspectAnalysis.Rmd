@@ -7,10 +7,12 @@ editor_options:
 ---
 
 ```{r}
-#install.packages("baseballr")
 library(baseballr)
 library(dplyr)
-#install.packages("RcppParallel", type = "binary")
+install.packages("httr")
+install.packages("jsonlite")
+library(httr)
+library(jsonlite)
 
 ```
 
@@ -40,5 +42,88 @@ print(helium_candidates)
 
   
   
+```
+
+```{r}
+# -------------------------------------------------------------------
+# EXIT VELOCITY LEADERBOARD  
+# Source: Baseball Savant via baseballr::statcast_leaderboards()
+# Note: MLB players only — Statcast does not cover MiLB games
+# -------------------------------------------------------------------
+
+ev_leaders_2025 <- statcast_leaderboards(
+  leaderboard    = "exit_velocity_barrels",
+  year           = 2025,
+  abs            = 100,       # minimum batted ball events
+  player_type    = "batter"
+)
+
+# Key columns returned:
+# last_name, first_name, player_id, attempts (BBE),
+# avg_hit_speed (avg EV), max_hit_speed, ev50 (90th pctile EV),
+# brl_percent, brl_pa, anglesweetspotpercent
+
+ev_leaders_clean <- ev_leaders_2025 %>%
+  select(
+    `last_name, first_name`, player_id, 
+    attempts, avg_hit_speed, ev50, 
+    max_hit_speed, brl_percent, anglesweetspotpercent
+  ) %>%
+  # Use -c(...) to tell R: "Do NOT touch these columns"
+  mutate(across(
+    -c(`last_name, first_name`, player_id), 
+    ~suppressWarnings(as.numeric(.))
+  )) %>%
+  arrange(desc(avg_hit_speed))
+
+# --- SCREEN: Elite exit velocity prospects (these are MLB players to watch) ---
+ev_elite <- ev_leaders_clean %>%
+  filter(
+    avg_hit_speed > 91,     # above ~75th percentile MLB average
+    brl_percent   > 8,      # above avg barrel rate
+    attempts      > 75      # meaningful sample
+  )
+
+print(ev_elite)
+
+```
+
+```{r}
+# -------------------------------------------------------------------
+# wRC+  —  MLB  (FanGraphs leaderboard)
+# fg_bat_leaders() is the current function; fg_batter_leaders() is legacy
+# type = "8" returns the advanced/value tab which includes wRC+
+# -------------------------------------------------------------------
+
+# Run this BEFORE your fg_batter_leaders call
+options(HTTPUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+# Now try the call again
+wrc_mlb_2025 <- fg_batter_leaders(startseason = 2025, endseason = 2025, qual = 100)
+wrc_mlb_2025 <- fg_bat_leaders(
+  startseason = "2025",
+  endseason   = "2025",
+  qual        = "50",       # min PA; set "0" for all plate appearances
+  ind         = "0",        # aggregate across full season
+  pageitems   = "1000"      # return up to 1000 rows
+)
+
+# Rename backtick-wrapped column if needed
+wrc_mlb_clean <- wrc_mlb_2025 %>%
+  rename(wRC_plus = `wRC+`) %>%
+  select(
+    PlayerName, playerid, Age, Team,
+    PA, AVG, OBP, SLG, 
+    `BB%`, `K%`, ISO,
+    wOBA, wRC_plus, WAR
+  ) %>%
+  arrange(desc(wRC_plus))
+
+# --- SCREEN: Elite offensive production ---
+wrc_mlb_elite <- wrc_mlb_clean %>%
+  filter(wRC_plus > 130, PA > 100)
+
+print(wrc_mlb_elite)
+write_csv(wrc_mlb_clean, "wrc_plus_mlb_2025.csv")
 ```
 
