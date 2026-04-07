@@ -2,9 +2,43 @@
 title: "ProspectAnalysis"
 author: Taro Katayama
 output: html_document
+editor_options: 
+  chunk_output_type: console
 ---
 
 ```{r}
+#install.packages("baseballr")
+library(baseballr)
+library(dplyr)
+#install.packages("RcppParallel", type = "binary")
 
+```
+
+```{r}
+low_a_stats <- mlb_stats(
+  stat_type = "season", 
+  stat_group = "hitting", 
+  season = 2025, 
+  sport_ids = 14,      # Use 'sport_ids' (plural) for the API call
+  player_pool = "all"  # Necessary to ensure you get more than just the "leaders"
+)
+
+helium_candidates <- low_a_stats %>%
+  # Convert character columns to numeric if necessary
+  mutate(across(c(avg, obp, slg, ops, babip), as.numeric)) %>%
+  filter(plate_appearances > 100) %>%
+  mutate(
+    bb_k_ratio = base_on_balls / strike_outs,
+    iso = slg - avg
+  ) %>%
+  # THE SCREEN: Good eye (BB/K > 0.8) and high power potential (ISO > .180)
+  filter(bb_k_ratio > 0.8 & iso > 0.180) %>%
+  select(player_id, player_full_name, age, bb_k_ratio, iso, stolen_bases) %>%
+  arrange(desc(iso))
+
+print(helium_candidates)
+
+  
+  
 ```
 
